@@ -23,6 +23,16 @@ test('required local video studio controls are live', async ({ page }) => {
   await styles.selectOption({ label: 'Sermon' });
   await expect(styles).toHaveValue('Sermon');
 
+  const engine = page.getByTestId('narration-engine-select');
+  await expect(engine).toHaveValue('chatterbox');
+  await engine.selectOption('voicestudio');
+  await expect(page.getByLabel('VoiceStudio Voice ID (Optional)')).toBeVisible();
+  await expect(page.getByTestId('reference-voice')).toHaveCount(0);
+  await engine.selectOption('kokoro');
+  await page.getByLabel('Kokoro Voice').selectOption('am_adam');
+  await expect(page.getByLabel('Kokoro Voice')).toHaveValue('am_adam');
+  await engine.selectOption('chatterbox');
+
   const source = page.getByTestId('media-source-select');
   await source.selectOption('wikimedia');
   await expect(source).toHaveValue('wikimedia');
@@ -30,4 +40,29 @@ test('required local video studio controls are live', async ({ page }) => {
   await expect(page.getByTestId('subtitle-controls')).toBeVisible();
   await expect(page.getByTestId('generate-button')).toBeVisible();
   expect(errors, `Active browser errors: ${errors.join(' | ')}`).toEqual([]);
+});
+
+test('pasted script reaches the selected narration provider unchanged', async ({ page }) => {
+  const script = 'Faith begins here.\n\nThen the journey continues with hope.';
+  await page.route('**/api/tasks', route => route.fulfill({
+    json: { task_id: 'test-task', state: 'complete', progress: 100, stage: 'Complete', elapsed_seconds: 1 },
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Script', exact: true }).click();
+  await page.getByTestId('script-input').fill(script);
+  await page.getByTestId('duration-select').selectOption('6');
+  await page.getByTestId('narration-engine-select').selectOption('voicestudio');
+  await page.getByLabel('VoiceStudio Voice ID (Optional)').fill('voice-123');
+
+  const pendingRequest = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/tasks'));
+  await page.getByTestId('generate-button').click();
+  expect((await pendingRequest).postDataJSON()).toMatchObject({
+    mode: 'script',
+    script,
+    script_action: 'Preserve',
+    duration_minutes: 6,
+    narration_provider: 'voicestudio',
+    narration_voice: 'voice-123',
+    reference_voice_path: null,
+  });
 });

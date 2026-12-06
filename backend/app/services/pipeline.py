@@ -12,6 +12,7 @@ from app.services.ollama import generate_script, plan_scenes, transform_script
 from app.services.subtitles import build_srt_from_words
 from app.services.task_store import task_dir, write_status, record_failure
 from app.services.tts import synthesize_with_fallback
+from app.services.local_speech import synthesize_local_speech
 from app.services.video import (
     probe_duration,
     prepare_visual_clip,
@@ -285,16 +286,17 @@ async def run_pipeline(
 
         narration = folder / "narration.wav"
 
-        ref = _safe_uploaded_path(
-            request.reference_voice_path
-        )
-
-        tts_info = await synthesize_with_fallback(
-            script,
-            request.narration_style.value,
-            narration,
-            ref,
-        )
+        if request.narration_provider == "chatterbox":
+            tts_info = await synthesize_with_fallback(
+                script,
+                request.narration_style.value,
+                narration,
+                _safe_uploaded_path(request.reference_voice_path),
+            )
+        else:
+            tts_info = await synthesize_local_speech(
+                request.narration_provider, script, request.narration_voice, narration
+            )
 
         (folder / "tts-info.json").write_text(
             json.dumps(
@@ -304,8 +306,7 @@ async def run_pipeline(
             encoding="utf-8",
         )
 
-        # IMPORTANT:
-        # probe AFTER Chatterbox + the final 0.74x processing.
+        # Probe the final narration after provider-specific processing.
         actual_seconds = await probe_duration(
             narration
         )

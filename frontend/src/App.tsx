@@ -19,6 +19,7 @@ const SUBTITLE_PRESETS = [
 ] as const;
 
 type Mode = 'topic' | 'script';
+type NarrationProvider = 'chatterbox' | 'voicestudio' | 'kokoro';
 type SubtitlePreset = (typeof SUBTITLE_PRESETS)[number];
 type SubtitlePosition = 'top' | 'middle' | 'bottom';
 
@@ -29,6 +30,9 @@ function App() {
   const [scriptAction, setScriptAction] = useState<(typeof SCRIPT_ACTIONS)[number]>('Preserve');
   const [duration, setDuration] = useState(5);
   const [style, setStyle] = useState<(typeof NARRATION_STYLES)[number]>('Documentary');
+  const [narrationProvider, setNarrationProvider] = useState<NarrationProvider>('chatterbox');
+  const [voiceStudioVoice, setVoiceStudioVoice] = useState('');
+  const [kokoroVoice, setKokoroVoice] = useState('af_heart');
   const [aspect, setAspect] = useState<'16:9' | '9:16'>('16:9');
   const [mediaSource, setMediaSource] = useState<'auto' | 'pexels' | 'wikimedia' | 'internet_archive'>('auto');
   const [transition, setTransition] = useState<'None' | 'Fade' | 'Crossfade' | 'Subtle Zoom'>('Fade');
@@ -130,7 +134,9 @@ function App() {
     setLocalError('');
 
     try {
-      const reference_voice_path = referenceFile ? await uploadAudio(referenceFile) : null;
+      const reference_voice_path = narrationProvider === 'chatterbox' && referenceFile
+        ? await uploadAudio(referenceFile)
+        : null;
       const uploadedMusicPath = musicEnabled && musicFile ? await uploadAudio(musicFile) : null;
 
       const payload = {
@@ -140,6 +146,9 @@ function App() {
         script_action: scriptAction,
         duration_minutes: duration,
         narration_style: style,
+        narration_provider: narrationProvider,
+        narration_voice: narrationProvider === 'voicestudio' ? voiceStudioVoice.trim()
+          : narrationProvider === 'kokoro' ? kokoroVoice : '',
         aspect,
         media_source: mediaSource,
         transition,
@@ -190,7 +199,6 @@ function App() {
         <div>
           <div className="eyebrow">LOCAL AI VIDEO STUDIO</div>
           <h1>Ollama Video Studio</h1>
-          <p>Qwen plans it. Chatterbox narrates it. FFmpeg finishes it.</p>
         </div>
         <div className="local-pill">Local-first · qwen3:8b</div>
       </header>
@@ -253,15 +261,56 @@ function App() {
             </label>
 
             <label className="field">
-              <span>Narration Style</span>
+              <span>Narration Engine</span>
               <select
-                data-testid="narration-style-select"
-                value={style}
-                onChange={(e) => setStyle(e.target.value as typeof style)}
+                data-testid="narration-engine-select"
+                value={narrationProvider}
+                onChange={(e) => setNarrationProvider(e.target.value as NarrationProvider)}
               >
-                {NARRATION_STYLES.map((item) => <option key={item}>{item}</option>)}
+                <option value="chatterbox">Chatterbox</option>
+                <option value="voicestudio">VoiceStudio</option>
+                <option value="kokoro">Kokoro</option>
               </select>
             </label>
+
+            {(narrationProvider === 'chatterbox' || mode === 'topic' || scriptAction !== 'Preserve') && (
+              <label className="field">
+                <span>{narrationProvider === 'chatterbox' ? 'Narration Style' : 'Script Style'}</span>
+                <select
+                  data-testid="narration-style-select"
+                  value={style}
+                  onChange={(e) => setStyle(e.target.value as typeof style)}
+                >
+                  {NARRATION_STYLES.map((item) => <option key={item}>{item}</option>)}
+                </select>
+              </label>
+            )}
+
+            {narrationProvider === 'voicestudio' && (
+              <label className="field">
+                <span>VoiceStudio Voice ID (Optional)</span>
+                <input
+                  value={voiceStudioVoice}
+                  onChange={(e) => setVoiceStudioVoice(e.target.value)}
+                  placeholder="Default voice"
+                  maxLength={200}
+                />
+                <small>Choose the engine and save custom voices in VoiceStudio.</small>
+              </label>
+            )}
+
+            {narrationProvider === 'kokoro' && (
+              <label className="field">
+                <span>Kokoro Voice</span>
+                <select value={kokoroVoice} onChange={(e) => setKokoroVoice(e.target.value)}>
+                  <option value="af_heart">Heart (US female)</option>
+                  <option value="af_bella">Bella (US female)</option>
+                  <option value="am_adam">Adam (US male)</option>
+                  <option value="bf_emma">Emma (UK female)</option>
+                  <option value="bm_george">George (UK male)</option>
+                </select>
+              </label>
+            )}
 
             <label className="field">
               <span>Video Aspect</span>
@@ -301,15 +350,17 @@ function App() {
               </select>
             </label>
 
-            <label className="field file-field">
-              <span>Reference Voice (Optional)</span>
-              <input
-                data-testid="reference-voice"
-                type="file"
-                accept="audio/wav,audio/mpeg,.wav,.mp3"
-                onChange={(e) => setReferenceFile(e.target.files?.[0] ?? null)}
-              />
-            </label>
+            {narrationProvider === 'chatterbox' && (
+              <label className="field file-field">
+                <span>Reference Voice (Optional)</span>
+                <input
+                  data-testid="reference-voice"
+                  type="file"
+                  accept="audio/wav,audio/mpeg,.wav,.mp3"
+                  onChange={(e) => setReferenceFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+            )}
           </div>
 
           <details open data-testid="subtitle-controls" className="subpanel">

@@ -8,7 +8,6 @@ REQUIRED_VIDEO_FUNCTIONS = [
     'render_video',
     'ken_burns_filter',
     'safe_media_path',
-    'build_srt',
 ]
 
 

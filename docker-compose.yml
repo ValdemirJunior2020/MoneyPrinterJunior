@@ -49,6 +49,21 @@ services:
       retries: 20
       start_period: 20s
 
+  voicestudio:
+    image: ghcr.io/debpalash/voicestudio:stable
+    profiles: ["voicestudio"]
+    environment:
+      OMNIVOICE_API_KEY: ${VOICESTUDIO_API_KEY:-}
+      OMNIVOICE_DATA_DIR: /app/omnivoice_data
+    ports:
+      - "127.0.0.1:3900:3900"
+    volumes:
+      - voicestudio-data:/app/omnivoice_data
+
+  kokoro:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
+    profiles: ["kokoro"]
+
   n8n:
     image: n8nio/n8n:latest
     profiles: ["automation"]
@@ -87,4 +102,5 @@ services:
 
 volumes:
   chatterbox-models:
+  voicestudio-data:
   n8n-data:

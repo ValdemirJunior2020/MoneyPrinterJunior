@@ -11,6 +11,25 @@ A fresh local-first AI video studio for Windows 11. It uses Ollama `qwen3:8b` fo
 
 Pexels is optional. Put your API key in `.env` as `PEXELS_API_KEY=...`. Never commit `.env`.
 
+## Optional VoiceStudio narration on Windows
+
+MoneyPrinterJunior can use [VoiceStudio](https://github.com/debpalash/VoiceStudio) as a second narration engine. Ollama still plans the visuals for pasted scripts. Select **Preserve** to use the words you supplied.
+
+1. Start Docker Desktop and open PowerShell in the MoneyPrinterJunior folder. If you are setting up the project for the first time, run `INSTALL.bat` to create `.env`.
+2. Run `[guid]::NewGuid().ToString("N")` in PowerShell. Put the generated key in the project's `.env` as `VOICESTUDIO_API_KEY=<your key>`.
+3. Run `docker compose --profile voicestudio up -d --build`. Open [VoiceStudio](http://localhost:3900), enter the same key, then install and activate a speech engine in its model manager. Generate a short sample there to confirm the engine is ready.
+4. Open [MoneyPrinterJunior](http://localhost:5173), paste a script in **Script** mode, choose **Preserve**, and select **Narration Engine → VoiceStudio**. Leave the voice ID blank to use the active engine's default voice. For a saved voice, use its ID from VoiceStudio's `GET /v1/audio/voices` response.
+
+The included Docker profile uses CPU inference. For a separate [VoiceStudio Windows desktop installation](https://github.com/debpalash/VoiceStudio/releases/latest), use the x64 installer. To connect an existing VoiceStudio server, set `VOICESTUDIO_URL` and, if required, `VOICESTUDIO_API_KEY` in `.env`, and recreate the backend with `docker compose up -d backend`. The server must be reachable from the Docker backend. A Windows host service reachable by Docker Desktop on port 3900 uses `http://host.docker.internal:3900`.
+
+Long scripts are sent in chunks and joined into one WAV. Final runtime follows the generated narration. Check the chosen engine's model license before monetizing videos. VoiceStudio's default OmniVoice model weights are labeled noncommercial.
+
+### Kokoro narration
+
+[Windows Voice Agent](https://github.com/vsukhwani/windows-voice-agent) uses Kokoro for its spoken replies. MoneyPrinterJunior uses the [Kokoro speech engine](https://github.com/remsky/Kokoro-FastAPI) through its text-to-speech API.
+
+Run `docker compose --profile kokoro up -d --build` from the project folder. Select **Narration Engine → Kokoro** in MoneyPrinterJunior and pick a voice. For both providers, start with `docker compose --profile voicestudio --profile kokoro up -d --build`.
+
 ## Important architecture choices
 
 - Ollama runs on Windows and is reached from Docker through `host.docker.internal:11434`.

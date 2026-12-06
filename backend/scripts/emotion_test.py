@@ -26,4 +26,5 @@ async def main():
     print(f"Emotion test WAV files saved under {out}")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
