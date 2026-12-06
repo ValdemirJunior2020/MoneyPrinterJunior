@@ -46,21 +46,21 @@ if errorlevel 1 (
 
 echo Waiting for the web application...
 for /l %%i in (1,1,120) do (
-    powershell -NoProfile -Command "try { $r=Invoke-WebRequest -UseBasicParsing 'http://localhost:5173' -TimeoutSec 2; if($r.StatusCode -ge 200 -and $r.StatusCode -lt 500){exit 0}else{exit 1} } catch { exit 1 }" >nul 2>&1 && goto :app_ready
+    powershell -NoProfile -Command "try { $health=Invoke-RestMethod 'http://localhost:5186/api/health' -TimeoutSec 5; if($health.backend -eq 'ok' -and $health.chatterbox){exit 0}else{exit 1} } catch { exit 1 }" >nul 2>&1 && goto :app_ready
     timeout /t 2 /nobreak >nul
 )
 
-set "FAILMSG=The containers started, but the web app never became healthy at http://localhost:5173."
+set "FAILMSG=The containers started, but the web app never became healthy at http://localhost:5186."
 goto :failed_with_docker_logs
 
 :app_ready
 echo.
 echo ============================================================
 echo Ollama Video Studio is running.
-echo Opening http://localhost:5173
+echo Opening http://localhost:5186
 echo ============================================================
 echo.
-start "" "http://localhost:5173"
+start "" "http://localhost:5186"
 timeout /t 3 /nobreak >nul
 exit /b 0
 

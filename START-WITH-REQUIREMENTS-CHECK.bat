@@ -13,7 +13,7 @@ set "PIP=%VENV%\Scripts\pip.exe"
 
 set "OLLAMA_MODEL=qwen3:8b"
 set "OLLAMA_URL=http://127.0.0.1:11434"
-set "FRONTEND_URL=http://127.0.0.1:5173"
+set "FRONTEND_URL=http://127.0.0.1:5186"
 
 if not exist "%ROOT%\logs" mkdir "%ROOT%\logs" >nul 2>&1
 set "LOG=%ROOT%\logs\start.log"
@@ -266,7 +266,7 @@ echo [10/10] Waiting for frontend...
 set "WEB_READY=0"
 for /l %%I in (1,1,60) do (
     powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-      "try {$r=Invoke-WebRequest -UseBasicParsing '%FRONTEND_URL%' -TimeoutSec 3; if($r.StatusCode -ge 200){exit 0}else{exit 1}} catch {exit 1}" >nul 2>&1
+      "try {$health=Invoke-RestMethod '%FRONTEND_URL%/api/health' -TimeoutSec 5; if($health.backend -eq 'ok' -and $health.chatterbox){exit 0}else{exit 1}} catch {exit 1}" >nul 2>&1
     if not errorlevel 1 (
         set "WEB_READY=1"
         goto WEB_READY

@@ -177,13 +177,14 @@ docker compose ps
 
 echo.
 echo Checking the web app...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $r=Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:5173/' -TimeoutSec 10; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $health=Invoke-RestMethod 'http://localhost:5186/api/health' -TimeoutSec 10; if ($health.backend -eq 'ok' -and $health.chatterbox) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
 if errorlevel 1 (
     echo WARNING: Containers started, but the frontend is not answering yet.
     echo This is NOT treated as an installation failure.
     echo Run START.bat in a few seconds or open Docker Desktop to check status.
 ) else (
     echo Frontend responded successfully.
+    start "" http://localhost:5186 >nul 2>&1
 )
 
 echo.
@@ -191,13 +192,12 @@ echo ============================================================
 echo INSTALLATION FINISHED
 echo ============================================================
 echo.
-echo App:        http://localhost:5173
+echo App:        http://localhost:5186
 echo Chatterbox: http://localhost:8001/health
 echo.
 echo The containers have been started.
 echo If Docker Desktop shows green/running containers, the app is ready.
 echo.
-start "" http://localhost:5173 >nul 2>&1
 pause
 exit /b 0
 

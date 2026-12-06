@@ -16,7 +16,7 @@ from app.services.task_store import init_task, read_status, task_dir
 app = FastAPI(title="Ollama Video Studio", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5186", "http://127.0.0.1:5186"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

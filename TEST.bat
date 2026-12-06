@@ -16,7 +16,7 @@ echo === Core services ===
 docker compose up -d || set FAIL=1
 
 echo === Live backend health ===
-powershell -NoProfile -Command "Invoke-RestMethod http://localhost:5173/api/health | Out-Null" || set FAIL=1
+powershell -NoProfile -Command "Invoke-RestMethod http://localhost:5186/api/health | Out-Null" || set FAIL=1
 
 echo === Ollama and qwen3:8b ===
 ollama list | findstr /i "qwen3:8b" >nul || set FAIL=1
