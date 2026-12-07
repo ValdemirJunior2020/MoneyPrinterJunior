@@ -79,3 +79,18 @@ async def test_first_chunk_failure_preserves_existing_narration(monkeypatch, tmp
 
     assert output.read_bytes() == b"previous audio"
     assert list(tmp_path.iterdir()) == [output]
+
+
+@pytest.mark.asyncio
+async def test_voicestudio_bad_request_exposes_provider_message(monkeypatch, tmp_path):
+    transport = httpx.MockTransport(lambda request: httpx.Response(
+        400, json={"error": {"message": "Select a reference voice before generating."}},
+    ))
+    monkeypatch.setattr(
+        local_speech.httpx, "AsyncClient", partial(httpx.AsyncClient, transport=transport)
+    )
+    output = tmp_path / "narration.wav"
+    with pytest.raises(RuntimeError, match="HTTP 400. Select a reference voice before generating."):
+        await local_speech.synthesize_local_speech("voicestudio", "Bom dia.", "", output)
+
+    assert not output.exists()

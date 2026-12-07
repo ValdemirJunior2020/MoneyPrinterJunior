@@ -38,6 +38,28 @@ def split_narration(text: str) -> Iterator[str]:
         yield remaining
 
 
+def _speech_rejection(response: httpx.Response) -> str:
+    if response.status_code not in {400, 422}:
+        return ""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    error = body.get("error")
+    detail = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(detail, str) or not detail.strip():
+        detail = body.get("detail")
+    if isinstance(detail, dict):
+        detail = detail.get("message")
+    if not isinstance(detail, str):
+        return ""
+    if settings.voicestudio_api_key:
+        detail = detail.replace(settings.voicestudio_api_key, "[redacted]")
+    return " ".join(detail.split())[:320]
+
+
 async def synthesize_local_speech(provider: str, text: str, voice: str, output: Path) -> dict:
     is_kokoro = provider == "kokoro"
     label = "Kokoro" if is_kokoro else "VoiceStudio"
@@ -84,6 +106,11 @@ async def synthesize_local_speech(provider: str, text: str, voice: str, output: 
                             403: f"Check {label} authentication settings.",
                             404: f"Check the {label} server URL and voice ID.",
                         }.get(status, f"Check the {label} model and server logs.")
+                        rejection = _speech_rejection(exc.response)
+                        if rejection:
+                            hint = rejection
+                        elif status == 400 and not is_kokoro and settings.amd_narration:
+                            hint = "Select OmniVoice GGUF in VoiceStudio and test a sentence there."
                         raise RuntimeError(
                             f"{location} returned HTTP {status}. {hint}"
                         ) from exc
