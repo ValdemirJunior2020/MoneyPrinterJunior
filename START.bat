@@ -68,11 +68,8 @@ timeout /t 3 /nobreak >nul
 exit /b 0
 
 :start_amd
-where voicestudio >nul 2>&1
-if errorlevel 1 (
-    set "FAILMSG=Install VoiceStudio for Windows x64 before using START-AMD.bat."
-    goto :failed
-)
+call :find_voicestudio
+if errorlevel 1 goto :failed
 
 echo Stopping the Docker VoiceStudio service if present...
 "%DOCKER%" compose stop voicestudio
@@ -82,7 +79,7 @@ if errorlevel 1 (
 )
 
 powershell -NoProfile -Command ^
-    "$ErrorActionPreference='Stop'; $env:OMNIVOICE_GGUF_BACKEND='vulkan'; $entry=[regex]::Match([IO.File]::ReadAllText((Resolve-Path '.env').Path),'(?m)^[ \t]*VOICESTUDIO_API_KEY[ \t]*=([^\r\n]*)'); $env:OMNIVOICE_API_KEY=$entry.Groups[1].Value.Trim().Trim([char]34).Trim([char]39); Start-Process -FilePath (Get-Command voicestudio -CommandType Application).Source"
+    "$ErrorActionPreference='Stop'; $env:OMNIVOICE_GGUF_BACKEND='vulkan'; $entry=[regex]::Match([IO.File]::ReadAllText((Resolve-Path '.env').Path),'(?m)^[ \t]*VOICESTUDIO_API_KEY[ \t]*=([^\r\n]*)'); $env:OMNIVOICE_API_KEY=$entry.Groups[1].Value.Trim().Trim([char]34).Trim([char]39); Start-Process -FilePath $env:MPJ_VOICESTUDIO_EXE"
 if errorlevel 1 (
     set "FAILMSG=Could not open native VoiceStudio. Check your Windows installation."
     goto :failed
@@ -100,6 +97,42 @@ echo In MoneyPrinterJunior, select VoiceStudio as the narration engine.
 start "" "%APP_URL%"
 timeout /t 3 /nobreak >nul
 exit /b 0
+
+:find_voicestudio
+set "MPJ_VOICESTUDIO_EXE="
+if defined VOICESTUDIO_EXE (
+    if not exist "%VOICESTUDIO_EXE%" (
+        set "FAILMSG=The file in VOICESTUDIO_EXE does not exist. Correct the path and try again."
+        exit /b 1
+    )
+    set "MPJ_VOICESTUDIO_EXE=%VOICESTUDIO_EXE%"
+    exit /b 0
+)
+
+for /f "delims=" %%I in ('where voicestudio 2^>nul') do (
+    set "MPJ_VOICESTUDIO_EXE=%%I"
+    exit /b 0
+)
+
+for %%I in (
+    "%LOCALAPPDATA%\Programs\VoiceStudio\VoiceStudio.exe"
+    "%ProgramFiles%\VoiceStudio\VoiceStudio.exe"
+    "%ProgramFiles(x86)%\VoiceStudio\VoiceStudio.exe"
+) do (
+    if exist "%%~I" (
+        set "MPJ_VOICESTUDIO_EXE=%%~I"
+        exit /b 0
+    )
+)
+
+for /f "delims=" %%I in ('powershell -NoProfile -Command "$roots=@('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'); foreach($app in (Get-ItemProperty -Path $roots -ErrorAction SilentlyContinue)) { if ($app.DisplayName -match '^VoiceStudio(?:\s|$)' -and $app.InstallLocation) { $exe=Join-Path $app.InstallLocation 'VoiceStudio.exe'; if (Test-Path -LiteralPath $exe -PathType Leaf) { $exe; break } } }"') do (
+    set "MPJ_VOICESTUDIO_EXE=%%I"
+    exit /b 0
+)
+
+echo Install Windows x64 from https://voicestudio.sh/download
+set "FAILMSG=The Windows VoiceStudio executable could not be located. If already installed, set VOICESTUDIO_EXE to its full path."
+exit /b 1
 
 :prepare_env
 if not exist ".env" (

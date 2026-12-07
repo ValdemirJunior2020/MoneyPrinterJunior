@@ -11,9 +11,11 @@ Pexels is optional. Put your API key in `.env` as `PEXELS_API_KEY=...`. Never co
 
 ### AMD Radeon narration on Windows
 
-1. Install [VoiceStudio for Windows x64](https://github.com/debpalash/VoiceStudio/releases/latest) and finish its desktop setup. In **Model Catalogue**, install **OmniVoice GGUF**. Close VoiceStudio before the first AMD launch so its new Windows process inherits the Vulkan setting.
+1. Install [VoiceStudio for Windows x64](https://voicestudio.sh/download) and finish its desktop setup. In **Model Catalogue**, install **OmniVoice GGUF**. Close VoiceStudio before the first AMD launch so its new Windows process inherits the Vulkan setting.
 2. Double-click `START-AMD.bat`. It opens native VoiceStudio and only builds the MoneyPrinterJunior frontend and backend. In VoiceStudio, check **Compute device** for Vulkan and your Radeon model, then generate a sample. If the device says CPU, address the Vulkan driver or model setup before continuing. VoiceStudio can fall back to CPU after a driver failure.
 3. In MoneyPrinterJunior, select **Narration Engine → VoiceStudio**. AMD mode requests the `omnivoice-gguf` model from the Windows host and uses multilingual subtitles. To diagnose a rejected connection, confirm that VoiceStudio is running locally on port 3900 and Docker Desktop can reach it at `host.docker.internal:3900`.
+
+If the launcher cannot locate a custom installation, set `VOICESTUDIO_EXE` to the full path to the installed executable, then run `START-AMD.bat` from the same terminal.
 
 ## Optional VoiceStudio narration on Windows
 
