@@ -8,12 +8,14 @@ from app.services.media.scoring import relevance_score
 async def search_pexels(query: str, aspect: str, limit: int = 8) -> list[MediaCandidate]:
     if not settings.pexels_api_key:
         return []
-    orientation = "landscape" if aspect == "16:9" else "portrait"
+    params = {"query": query, "size": "medium", "per_page": limit}
+    if aspect != "1:1":
+        params["orientation"] = "landscape" if aspect == "16:9" else "portrait"
     headers = {"Authorization": settings.pexels_api_key}
     async with httpx.AsyncClient(timeout=30) as client:
         vr = await client.get(
             "https://api.pexels.com/v1/videos/search",
-            params={"query": query, "orientation": orientation, "size": "medium", "per_page": limit},
+            params=params,
             headers=headers,
         )
         vr.raise_for_status()

@@ -12,8 +12,9 @@ from app.services.ollama import generate_script, plan_scenes, transform_script
 from app.services.subtitles import build_srt_from_words
 from app.services.task_store import task_dir, write_status, record_failure
 from app.services.tts import synthesize_with_fallback
-from app.services.local_speech import synthesize_local_speech
+from app.services.local_speech import KOKORO_PORTUGUESE_VOICES, synthesize_local_speech
 from app.services.video import (
+    frame_dimensions,
     probe_duration,
     prepare_visual_clip,
     assemble_visuals,
@@ -83,11 +84,7 @@ async def _neutral_visual(
     output: Path,
     aspect: str,
 ) -> Path:
-    width, height = (
-        (1920, 1080)
-        if aspect == "16:9"
-        else (1080, 1920)
-    )
+    width, height = frame_dimensions(aspect)
 
     output.parent.mkdir(
         parents=True,
@@ -135,6 +132,7 @@ def _extract_word_timestamp_data(
 
 def _transcribe_words_sync(
     narration_path: Path,
+    language: str,
 ) -> list[dict]:
     """
     Transcribe the FINAL narration audio and return real word timestamps.
@@ -151,13 +149,14 @@ def _transcribe_words_sync(
         ) from exc
 
     model = WhisperModel(
-        "small.en",
+        "small.en" if language == "en" else "small",
         device="cpu",
         compute_type="int8",
     )
 
     segments, _ = model.transcribe(
         str(narration_path),
+        language=language,
         beam_size=5,
         word_timestamps=True,
         vad_filter=False,
@@ -181,6 +180,7 @@ def _transcribe_words_sync(
 
 async def transcribe_narration_words(
     narration_path: Path,
+    language: str,
 ) -> list[dict]:
     """
     Run blocking faster-whisper inference outside the asyncio event loop.
@@ -188,6 +188,7 @@ async def transcribe_narration_words(
     return await asyncio.to_thread(
         _transcribe_words_sync,
         narration_path,
+        language,
     )
 
 
@@ -556,10 +557,12 @@ async def run_pipeline(
             # THIS is the sync fix:
             # transcribe the FINAL slowed narration and use its real
             # word timestamps instead of estimating timings from word counts.
-            subtitle_words = (
-                await transcribe_narration_words(
-                    narration
-                )
+            language = "pt" if (
+                request.narration_provider == "kokoro"
+                and tts_info["voice"] in KOKORO_PORTUGUESE_VOICES
+            ) else "en"
+            subtitle_words = await transcribe_narration_words(
+                narration, language
             )
 
             (folder / "subtitle-words.json").write_text(

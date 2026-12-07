@@ -14,6 +14,7 @@ from app.config import settings
 
 
 MAX_CHUNK_CHARACTERS = 3900
+KOKORO_PORTUGUESE_VOICES = {"pf_dora", "pm_alex", "pm_santa"}
 PARAGRAPH_END = re.compile(r"\n[ \t]*\n")
 SENTENCE_END = re.compile(r"(?<=[.!?。！？])\s+")
 WORD_END = re.compile(r"\s+")

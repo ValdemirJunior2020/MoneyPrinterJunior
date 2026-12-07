@@ -94,7 +94,7 @@ class CreateVideoRequest(BaseModel):
     narration_style: NarrationStyle
     narration_provider: Literal["chatterbox", "voicestudio", "kokoro"] = "chatterbox"
     narration_voice: str = Field(default="", max_length=200)
-    aspect: Literal["16:9", "9:16"] = "16:9"
+    aspect: Literal["16:9", "9:16", "1:1"] = "16:9"
     media_source: Literal["auto", "pexels", "wikimedia", "internet_archive"] = "auto"
     transition: Literal["None", "Fade", "Crossfade", "Subtle Zoom"] = "Fade"
     subtitles: SubtitleSettings = Field(default_factory=SubtitleSettings)

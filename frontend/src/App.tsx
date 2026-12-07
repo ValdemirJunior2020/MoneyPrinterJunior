@@ -15,10 +15,12 @@ const SUBTITLE_PRESETS = [
   '9:16 Normal',
   '16:9 Small',
   '16:9 Normal',
+  '1:1 Normal',
   'Custom',
 ] as const;
 
 type Mode = 'topic' | 'script';
+type VideoAspect = '16:9' | '9:16' | '1:1';
 type NarrationProvider = 'chatterbox' | 'voicestudio' | 'kokoro';
 type SubtitlePreset = (typeof SUBTITLE_PRESETS)[number];
 type SubtitlePosition = 'top' | 'middle' | 'bottom';
@@ -33,7 +35,7 @@ function App() {
   const [narrationProvider, setNarrationProvider] = useState<NarrationProvider>('chatterbox');
   const [voiceStudioVoice, setVoiceStudioVoice] = useState('');
   const [kokoroVoice, setKokoroVoice] = useState('af_heart');
-  const [aspect, setAspect] = useState<'16:9' | '9:16'>('16:9');
+  const [aspect, setAspect] = useState<VideoAspect>('16:9');
   const [mediaSource, setMediaSource] = useState<'auto' | 'pexels' | 'wikimedia' | 'internet_archive'>('auto');
   const [transition, setTransition] = useState<'None' | 'Fade' | 'Crossfade' | 'Subtle Zoom'>('Fade');
 
@@ -86,6 +88,7 @@ function App() {
         setPosition('bottom');
         break;
       case '16:9 Normal':
+      case '1:1 Normal':
         setFontSize(20);
         setStrokeWidth(2);
         setPosition('bottom');
@@ -96,15 +99,16 @@ function App() {
     }
   }
 
-  function changeAspect(nextAspect: '16:9' | '9:16') {
+  function changeAspect(nextAspect: VideoAspect) {
     setAspect(nextAspect);
 
     if (subtitlePreset !== 'Custom') {
-      if (nextAspect === '9:16') {
-        applySubtitlePreset('9:16 Small');
-      } else {
-        applySubtitlePreset('16:9 Normal');
-      }
+      const presets: Record<VideoAspect, SubtitlePreset> = {
+        '9:16': '9:16 Small',
+        '16:9': '16:9 Normal',
+        '1:1': '1:1 Normal',
+      };
+      applySubtitlePreset(presets[nextAspect]);
     }
   }
 
@@ -308,6 +312,9 @@ function App() {
                   <option value="am_adam">Adam (US male)</option>
                   <option value="bf_emma">Emma (UK female)</option>
                   <option value="bm_george">George (UK male)</option>
+                  <option value="pf_dora">Dora (Português do Brasil)</option>
+                  <option value="pm_alex">Alex (Português do Brasil)</option>
+                  <option value="pm_santa">Santa (Português do Brasil)</option>
                 </select>
               </label>
             )}
@@ -316,10 +323,11 @@ function App() {
               <span>Video Aspect</span>
               <select
                 value={aspect}
-                onChange={(e) => changeAspect(e.target.value as '16:9' | '9:16')}
+                onChange={(e) => changeAspect(e.target.value as VideoAspect)}
               >
                 <option>16:9</option>
                 <option>9:16</option>
+                <option value="1:1">1:1 (1000 × 1000)</option>
               </select>
             </label>
 

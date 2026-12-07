@@ -43,7 +43,7 @@ test('required local video studio controls are live', async ({ page }) => {
 });
 
 test('pasted script reaches the selected narration provider unchanged', async ({ page }) => {
-  const script = 'Faith begins here.\n\nThen the journey continues with hope.';
+  const script = 'Ainda há luz em você.\n\nO céu floresce em luz.';
   await page.route('**/api/tasks', route => route.fulfill({
     json: { task_id: 'test-task', state: 'complete', progress: 100, stage: 'Complete', elapsed_seconds: 1 },
   }));
@@ -51,8 +51,9 @@ test('pasted script reaches the selected narration provider unchanged', async ({
   await page.getByRole('button', { name: 'Script', exact: true }).click();
   await page.getByTestId('script-input').fill(script);
   await page.getByTestId('duration-select').selectOption('6');
-  await page.getByTestId('narration-engine-select').selectOption('voicestudio');
-  await page.getByLabel('VoiceStudio Voice ID (Optional)').fill('voice-123');
+  await page.getByLabel('Video Aspect').selectOption('1:1');
+  await page.getByTestId('narration-engine-select').selectOption('kokoro');
+  await page.getByLabel('Kokoro Voice').selectOption('pf_dora');
 
   const pendingRequest = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/tasks'));
   await page.getByTestId('generate-button').click();
@@ -61,8 +62,9 @@ test('pasted script reaches the selected narration provider unchanged', async ({
     script,
     script_action: 'Preserve',
     duration_minutes: 6,
-    narration_provider: 'voicestudio',
-    narration_voice: 'voice-123',
+    aspect: '1:1',
+    narration_provider: 'kokoro',
+    narration_voice: 'pf_dora',
     reference_voice_path: null,
   });
 });

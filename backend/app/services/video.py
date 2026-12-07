@@ -43,8 +43,8 @@ async def probe_duration(path: str | Path) -> float:
     return float(result.strip())
 
 
-def _dimensions(aspect: str) -> tuple[int, int]:
-    return (1920, 1080) if aspect == "16:9" else (1080, 1920)
+def frame_dimensions(aspect: str) -> tuple[int, int]:
+    return {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1000, 1000)}[aspect]
 
 
 def _is_image(path: Path) -> bool:
@@ -88,7 +88,7 @@ async def prepare_visual_clip(
     motion_seed: int = 0,
 ) -> None:
     path = safe_media_path(media_path)
-    width, height = _dimensions(aspect)
+    width, height = frame_dimensions(aspect)
 
     if _is_image(path):
         vf = ken_burns_filter(
