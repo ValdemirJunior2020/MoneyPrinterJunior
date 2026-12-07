@@ -68,14 +68,7 @@ async def slow_audio(
     output_path: Path,
     speed: float = NARRATION_SPEED,
 ) -> None:
-    """
-    Slow the completed narration with FFmpeg.
-
-    Chatterbox creates the expressive voice first.
-    FFmpeg then applies the requested final 0.74x pacing.
-
-    The original WAV is replaced only after FFmpeg succeeds.
-    """
+    """Adjust narration tempo without shifting pitch, replacing the WAV on success."""
     if speed <= 0:
         raise ValueError("Narration speed must be greater than 0.")
 

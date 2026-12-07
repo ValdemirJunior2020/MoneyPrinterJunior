@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     voicestudio_api_key: str = ""
     amd_narration: bool = False
     kokoro_url: str = "http://kokoro:8880"
+    comfyui_url: str = "http://host.docker.internal:8188"
+    comfyui_checkpoint: str = ""
     pexels_api_key: str = ""
     piper_exe: str = ""
     piper_model: str = ""

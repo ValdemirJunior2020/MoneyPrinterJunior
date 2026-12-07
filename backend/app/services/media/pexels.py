@@ -1,4 +1,7 @@
 from __future__ import annotations
+import re
+from urllib.parse import unquote, urlparse
+
 import httpx
 from app.config import settings
 from app.services.media.base import MediaCandidate
@@ -27,18 +30,18 @@ async def search_pexels(query: str, aspect: str, limit: int = 8) -> list[MediaCa
             continue
         files.sort(key=lambda f: abs((f.get("width") or 0) - 1920))
         creator = (video.get("user") or {}).get("name", "")
-        title = f"Pexels video {video.get('id', '')} by {creator}".strip()
+        original_url = video.get("url") or files[0]["link"]
+        slug = unquote(urlparse(original_url).path.rstrip("/").rsplit("/", 1)[-1])
+        title = re.sub(r"-?\d+$", "", slug).replace("-", " ").strip()
         candidate = MediaCandidate(
             provider="pexels",
-            title=title,
+            title=title or f"Pexels video {video.get('id', '')}",
             url=files[0]["link"],
-            original_url=video.get("url", files[0]["link"]),
+            original_url=original_url,
             author=creator,
             license="Pexels License",
-            description=f"Pexels search result for {query}",
-            subject=query,
             media_type="video",
         )
-        candidate.score = relevance_score(query, candidate.title, candidate.description, candidate.provider)
+        candidate.score = relevance_score(query, title, "", candidate.provider)
         out.append(candidate)
     return sorted(out, key=lambda c: c.score, reverse=True)

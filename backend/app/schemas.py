@@ -28,6 +28,7 @@ class Scene(BaseModel):
     alternate_query: str = Field(min_length=2, max_length=180)
     visual_type: str = Field(min_length=2, max_length=80)
     estimated_seconds: float = Field(gt=0, le=120)
+    image_prompt: str = Field(default="", max_length=750)
     historical_context: str | None = Field(default=None, max_length=500)
 
     @field_validator("search_query", "alternate_query")
@@ -94,8 +95,10 @@ class CreateVideoRequest(BaseModel):
     narration_style: NarrationStyle
     narration_provider: Literal["chatterbox", "voicestudio", "kokoro"] = "chatterbox"
     narration_voice: str = Field(default="", max_length=200)
+    narration_speed: float = Field(default=1.0, ge=0.75, le=1.25)
+    narration_delivery: Literal["natural", "reflective", "dramatic"] = "natural"
     aspect: Literal["16:9", "9:16", "1:1"] = "16:9"
-    media_source: Literal["auto", "pexels", "wikimedia", "internet_archive"] = "auto"
+    media_source: Literal["auto", "pexels", "wikimedia", "internet_archive", "comfyui"] = "auto"
     transition: Literal["None", "Fade", "Crossfade", "Subtle Zoom"] = "Fade"
     subtitles: SubtitleSettings = Field(default_factory=SubtitleSettings)
     music: MusicSettings = Field(default_factory=MusicSettings)

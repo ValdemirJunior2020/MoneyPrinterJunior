@@ -23,3 +23,20 @@ def test_style_aware_word_targets():
     assert sermon.target_words == 625
     assert documentary.target_words == 750
     assert sermon.target_words < documentary.target_words
+
+
+def test_scene_cuts_follow_spoken_words_instead_of_equal_word_counts():
+    from app.services.duration import align_scene_seconds
+
+    entries = [
+        {"word": word, "start": start}
+        for word, start in zip(
+            "As raizes vao crescer Um novo dia chegou".split(),
+            [0.1, 0.3, 0.5, 0.9, 5.5, 5.8, 6.0, 6.4],
+            strict=True,
+        )
+    ]
+    durations = align_scene_seconds(
+        ["As raízes vão crescer.", "Um novo dia chegou."], entries, 8.0,
+    )
+    assert durations == [5.5, 2.5]

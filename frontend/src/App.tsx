@@ -1,11 +1,12 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { cancelTask, createTask, getTask, retryTask, TaskStatus, uploadAudio } from './api';
+import { cancelTask, createTask, getTask, retryTask, getVoiceStudioVoices, TaskStatus, uploadAudio } from './api';
 
 const DURATION_OPTIONS = Array.from({ length: 10 }, (_, i) => i + 1);
 const NARRATION_STYLES = ['Calm', 'Documentary', 'Warm', 'Inspirational', 'Emotional', 'Dramatic', 'Sermon'] as const;
 const SCRIPT_ACTIONS = ['Preserve', 'Rewrite', 'Expand', 'Shorten', 'Improve'] as const;
 const STAGES = [
-  'Understanding topic', 'Writing script', 'Planning scenes', 'Generating narration', 'Searching media',
+  'Understanding topic', 'Writing script', 'Planning scenes', 'Generating narration',
+  'Aligning scenes to narration', 'Searching media', 'Generating images',
   'Downloading media', 'Preparing visuals', 'Generating subtitles', 'Rendering', 'Finalizing', 'Complete',
 ];
 
@@ -21,6 +22,7 @@ const SUBTITLE_PRESETS = [
 
 type Mode = 'topic' | 'script';
 type VideoAspect = '16:9' | '9:16' | '1:1';
+type NarrationDelivery = 'natural' | 'reflective' | 'dramatic';
 type NarrationProvider = 'chatterbox' | 'voicestudio' | 'kokoro';
 type SubtitlePreset = (typeof SUBTITLE_PRESETS)[number];
 type SubtitlePosition = 'top' | 'middle' | 'bottom';
@@ -34,9 +36,12 @@ function App() {
   const [style, setStyle] = useState<(typeof NARRATION_STYLES)[number]>('Documentary');
   const [narrationProvider, setNarrationProvider] = useState<NarrationProvider>('chatterbox');
   const [voiceStudioVoice, setVoiceStudioVoice] = useState('');
+  const [savedVoices, setSavedVoices] = useState<{id: string; name: string}[]>([]);
+  const [narrationSpeed, setNarrationSpeed] = useState(1);
+  const [narrationDelivery, setNarrationDelivery] = useState<NarrationDelivery>('natural');
   const [kokoroVoice, setKokoroVoice] = useState('af_heart');
   const [aspect, setAspect] = useState<VideoAspect>('16:9');
-  const [mediaSource, setMediaSource] = useState<'auto' | 'pexels' | 'wikimedia' | 'internet_archive'>('auto');
+  const [mediaSource, setMediaSource] = useState<'auto' | 'pexels' | 'wikimedia' | 'internet_archive' | 'comfyui'>('auto');
   const [transition, setTransition] = useState<'None' | 'Fade' | 'Crossfade' | 'Subtle Zoom'>('Fade');
 
   const [subtitles, setSubtitles] = useState(true);
@@ -117,6 +122,22 @@ function App() {
   }
 
   useEffect(() => {
+    if (narrationProvider !== 'voicestudio') return;
+    const controller = new AbortController();
+    const loadVoices = () => {
+      getVoiceStudioVoices(controller.signal).then(setSavedVoices).catch(() => {
+        if (!controller.signal.aborted) setSavedVoices([]);
+      });
+    };
+    loadVoices();
+    window.addEventListener('focus', loadVoices);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', loadVoices);
+    };
+  }, [narrationProvider]);
+
+  useEffect(() => {
     if (!task || !['queued', 'running'].includes(task.state)) return;
 
     const timer = window.setInterval(async () => {
@@ -153,6 +174,8 @@ function App() {
         narration_provider: narrationProvider,
         narration_voice: narrationProvider === 'voicestudio' ? voiceStudioVoice.trim()
           : narrationProvider === 'kokoro' ? kokoroVoice : '',
+        narration_speed: narrationSpeed,
+        narration_delivery: narrationProvider === 'chatterbox' ? 'natural' : narrationDelivery,
         aspect,
         media_source: mediaSource,
         transition,
@@ -277,6 +300,29 @@ function App() {
               </select>
             </label>
 
+            <label className="field">
+              <span>Narration Speed</span>
+              <select value={narrationSpeed} onChange={(e) => setNarrationSpeed(Number(e.target.value))}>
+                {[0.75, 0.80, 0.85, 0.90, 0.95, 1.0, 1.05, 1.10].map((speed) => (
+                  <option key={speed} value={speed}>{speed.toFixed(2)}×</option>
+                ))}
+              </select>
+            </label>
+
+            {narrationProvider !== 'chatterbox' && (
+              <label className="field">
+                <span>Narration Delivery</span>
+                <select
+                  value={narrationDelivery}
+                  onChange={(e) => setNarrationDelivery(e.target.value as NarrationDelivery)}
+                >
+                  <option value="natural">Natural</option>
+                  <option value="reflective">Reflective (short pauses)</option>
+                  <option value="dramatic">Dramatic (long pauses)</option>
+                </select>
+              </label>
+            )}
+
             {(narrationProvider === 'chatterbox' || mode === 'topic' || scriptAction !== 'Preserve') && (
               <label className="field">
                 <span>{narrationProvider === 'chatterbox' ? 'Narration Style' : 'Script Style'}</span>
@@ -292,14 +338,18 @@ function App() {
 
             {narrationProvider === 'voicestudio' && (
               <label className="field">
-                <span>VoiceStudio Voice ID (Optional)</span>
+                <span>VoiceStudio Voice</span>
                 <input
                   value={voiceStudioVoice}
                   onChange={(e) => setVoiceStudioVoice(e.target.value)}
-                  placeholder="Default voice"
+                  list="saved-voicestudio-voices"
+                  placeholder="Default voice or saved voice ID"
                   maxLength={200}
                 />
-                <small>Choose the engine and save custom voices in VoiceStudio.</small>
+                <datalist id="saved-voicestudio-voices">
+                  {savedVoices.map((voice) => <option key={voice.id} value={voice.id} label={voice.name} />)}
+                </datalist>
+                <small>For more expression, select a saved voice with the delivery you want.</small>
               </label>
             )}
 
@@ -338,11 +388,13 @@ function App() {
                 value={mediaSource}
                 onChange={(e) => setMediaSource(e.target.value as typeof mediaSource)}
               >
-                <option value="auto">Auto</option>
+                <option value="auto">Auto (stock media)</option>
+                <option value="comfyui">Generate images (ComfyUI)</option>
                 <option value="wikimedia">Wikimedia Commons</option>
                 <option value="internet_archive">Internet Archive</option>
                 <option value="pexels">Pexels</option>
               </select>
+              {mediaSource === 'comfyui' && <small>Requires a running ComfyUI server with an SDXL checkpoint.</small>}
             </label>
 
             <label className="field">

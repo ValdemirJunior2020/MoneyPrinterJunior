@@ -5,6 +5,9 @@ test('required local video studio controls are live', async ({ page }) => {
   page.on('pageerror', err => errors.push(err.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
 
+  await page.route('**/api/narration/voicestudio/voices', route => route.fulfill({
+    json: [{ id: 'brazilian-voice', name: 'Brazilian Portuguese' }],
+  }));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Ollama Video Studio' })).toBeVisible();
 
@@ -26,7 +29,8 @@ test('required local video studio controls are live', async ({ page }) => {
   const engine = page.getByTestId('narration-engine-select');
   await expect(engine).toHaveValue('chatterbox');
   await engine.selectOption('voicestudio');
-  await expect(page.getByLabel('VoiceStudio Voice ID (Optional)')).toBeVisible();
+  await expect(page.getByLabel('VoiceStudio Voice')).toBeVisible();
+  await expect(page.locator('#saved-voicestudio-voices option')).toHaveAttribute('label', 'Brazilian Portuguese');
   await expect(page.getByTestId('reference-voice')).toHaveCount(0);
   await engine.selectOption('kokoro');
   await page.getByLabel('Kokoro Voice').selectOption('am_adam');
@@ -54,6 +58,9 @@ test('pasted script reaches the selected narration provider unchanged', async ({
   await page.getByLabel('Video Aspect').selectOption('1:1');
   await page.getByTestId('narration-engine-select').selectOption('kokoro');
   await page.getByLabel('Kokoro Voice').selectOption('pf_dora');
+  await page.getByLabel('Narration Speed').selectOption('0.9');
+  await page.getByLabel('Narration Delivery').selectOption('reflective');
+  await page.getByTestId('media-source-select').selectOption('comfyui');
 
   const pendingRequest = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/tasks'));
   await page.getByTestId('generate-button').click();
@@ -65,6 +72,9 @@ test('pasted script reaches the selected narration provider unchanged', async ({
     aspect: '1:1',
     narration_provider: 'kokoro',
     narration_voice: 'pf_dora',
+    narration_speed: 0.9,
+    narration_delivery: 'reflective',
+    media_source: 'comfyui',
     reference_voice_path: null,
   });
 });

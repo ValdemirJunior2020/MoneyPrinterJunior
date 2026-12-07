@@ -35,7 +35,6 @@ HISTORY_HINTS = {
     "archaeology",
     "archaeological",
     "pompeii",
-    "sermon",
     "scripture",
     "genesis",
     "exodus",
@@ -125,8 +124,7 @@ def _is_biblical_scene(scene: Scene) -> bool:
         "genesis",
         "exodus",
         "scripture",
-        "sermon",
-        "canaan",
+            "canaan",
         "patriarch",
         "apostle",
         "prophet",
@@ -328,75 +326,25 @@ async def choose_media(
     scene: Scene,
     aspect: str,
     requested: str,
+    used_urls: set[str] | None = None,
 ) -> MediaCandidate | None:
-    for raw_query in (
-        scene.search_query,
-        scene.alternate_query,
-    ):
-        query = sanitize_search_query(
-            raw_query
-        )
-
-        for provider in provider_order(
-            scene,
-            requested,
-        ):
+    excluded = used_urls or set()
+    for query in dict.fromkeys((scene.search_query, scene.alternate_query)):
+        query = sanitize_search_query(query)
+        for provider in provider_order(scene, requested):
             try:
-                candidates = await _search(
-                    provider,
-                    query,
-                    aspect,
-                )
+                candidates = await _search(provider, query, aspect)
             except Exception:
                 continue
 
-            candidates = _filtered_ranked_candidates(
-                candidates,
-                scene,
-            )
-
-            if not candidates:
-                continue
-
-            strong = [
-                candidate
-                for candidate in candidates
-                if (
-                    float(
-                        getattr(
-                            candidate,
-                            "score",
-                            0.0,
-                        )
-                    )
-                    + _bible_relevance_bonus(
-                        candidate,
-                        scene,
-                    )
-                ) >= 0.13
+            eligible = [
+                candidate for candidate in candidates
+                if candidate.score >= 0.48
+                and (candidate.original_url or candidate.url) not in excluded
             ]
-
-            if strong:
-                return strong[0]
-
-            top = candidates[0]
-
-            top_score = (
-                float(
-                    getattr(
-                        top,
-                        "score",
-                        0.0,
-                    )
-                )
-                + _bible_relevance_bonus(
-                    top,
-                    scene,
-                )
-            )
-
-            if top_score >= 0.08:
-                return top
+            ranked = _filtered_ranked_candidates(eligible, scene)
+            if ranked:
+                return ranked[0]
 
     return None
 

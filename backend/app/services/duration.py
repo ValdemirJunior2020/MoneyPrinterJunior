@@ -52,3 +52,59 @@ def rebalance_scene_seconds(scene_word_counts: list[int], actual_audio_seconds: 
     drift = round(actual_audio_seconds - sum(rounded), 3)
     rounded[-1] = round(max(0.05, rounded[-1] + drift), 3)
     return rounded
+
+
+def align_scene_seconds(
+    scene_texts: list[str], transcript_words: list[dict], audio_seconds: float,
+) -> list[float]:
+    """Use confidently aligned words at scene boundaries; estimate missed boundaries."""
+    from difflib import SequenceMatcher
+    import re
+    import unicodedata
+
+    def words(text: str) -> list[str]:
+        plain = "".join(
+            char for char in unicodedata.normalize("NFKD", text.casefold())
+            if not unicodedata.combining(char)
+        )
+        return re.findall(r"[^\W_]+", plain)
+
+    script_tokens: list[str] = []
+    boundaries: list[int] = []
+    for scene in scene_texts:
+        boundaries.append(len(script_tokens))
+        script_tokens.extend(words(scene))
+
+    heard_tokens: list[str] = []
+    heard_starts: list[float] = []
+    for entry in transcript_words:
+        recognized = words(entry["word"])
+        heard_tokens.extend(recognized)
+        heard_starts.extend([entry["start"]] * len(recognized))
+
+    matches = SequenceMatcher(None, script_tokens, heard_tokens, autojunk=False).get_matching_blocks()
+    times_by_token = {
+        match.a + offset: heard_starts[match.b + offset]
+        for match in matches
+        if match.size >= 3
+        for offset in range(match.size)
+    }
+
+    anchors = [(0, 0.0)]
+    for index, boundary in enumerate(boundaries[1:], start=1):
+        start = times_by_token.get(boundary)
+        previous_index, previous_start = anchors[-1]
+        if (
+            start is not None
+            and start >= previous_start + 0.8 * (index - previous_index)
+            and start <= audio_seconds - 0.8 * (len(scene_texts) - index)
+        ):
+            anchors.append((index, start))
+    anchors.append((len(scene_texts), audio_seconds))
+
+    durations: list[float] = []
+    for (first, start), (last, end) in zip(anchors, anchors[1:]):
+        durations.extend(rebalance_scene_seconds(
+            [len(text.split()) for text in scene_texts[first:last]], round(end - start, 3)
+        ))
+    return durations

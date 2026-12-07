@@ -6,12 +6,13 @@ from pathlib import Path
 
 from app.config import settings
 from app.schemas import CreateVideoRequest, TaskStatus
-from app.services.duration import rebalance_scene_seconds
+from app.services.duration import align_scene_seconds, rebalance_scene_seconds
+from app.services.media.comfyui import generate_scene_image
 from app.services.media.selector import choose_media, download_candidate
 from app.services.ollama import generate_script, plan_scenes, transform_script
 from app.services.subtitles import build_srt_from_words
 from app.services.task_store import task_dir, write_status, record_failure
-from app.services.tts import synthesize_with_fallback
+from app.services.tts import slow_audio, synthesize_with_fallback
 from app.services.local_speech import KOKORO_PORTUGUESE_VOICES, synthesize_local_speech
 from app.services.video import (
     frame_dimensions,
@@ -299,8 +300,13 @@ async def run_pipeline(
             )
         else:
             tts_info = await synthesize_local_speech(
-                request.narration_provider, script, request.narration_voice, narration
+                request.narration_provider, script, request.narration_voice, narration,
+                delivery=request.narration_delivery,
             )
+
+        await slow_audio(narration, request.narration_speed)
+        tts_info["speed_multiplier"] = request.narration_speed
+        tts_info["delivery"] = request.narration_delivery
 
         (folder / "tts-info.json").write_text(
             json.dumps(
@@ -320,13 +326,20 @@ async def run_pipeline(
                 "Narration audio duration is invalid"
             )
 
-        scene_durations = rebalance_scene_seconds(
-            [
-                len(scene.narration.split())
-                for scene in scene_plan.scenes
-            ],
-            actual_seconds,
-        )
+        subtitle_words: list[dict] = []
+        scene_texts = [scene.narration for scene in scene_plan.scenes]
+        if request.subtitles.enabled:
+            stage = "Aligning scenes to narration"
+            _status(task_id, 30, stage)
+            language = None if request.narration_provider == "voicestudio" else "en"
+            if request.narration_provider == "kokoro" and tts_info["voice"] in KOKORO_PORTUGUESE_VOICES:
+                language = "pt"
+            subtitle_words = await transcribe_narration_words(narration, language)
+            scene_durations = align_scene_seconds(scene_texts, subtitle_words, actual_seconds)
+        else:
+            scene_durations = rebalance_scene_seconds(
+                [len(text.split()) for text in scene_texts], actual_seconds,
+            )
 
         for scene, seconds in zip(
             scene_plan.scenes,
@@ -344,108 +357,47 @@ async def run_pipeline(
             encoding="utf-8",
         )
 
-        stage = "Searching media"
-        _status(task_id, 34, stage)
-
+        generate_images = request.media_source == "comfyui"
         attributions: list[dict] = []
         media_paths: list[Path] = []
-        previous: Path | None = None
+        used_urls: set[str] = set()
         total_scenes = len(scene_plan.scenes)
 
-        for index, scene in enumerate(
-            scene_plan.scenes,
-            start=1,
-        ):
-            _status(
-                task_id,
-                34 + round(
-                    22 * index / total_scenes
-                ),
-                "Searching media",
-                index,
-            )
+        for index, scene in enumerate(scene_plan.scenes, start=1):
+            progress = 34 + round(22 * (index - 1) / total_scenes)
+            stage = "Generating images" if generate_images else "Searching media"
+            _status(task_id, progress, stage, index)
+            png_path = media_dir / f"scene-{scene.scene_number:03d}.png"
 
-            candidate = await choose_media(
-                scene,
-                request.aspect,
-                request.media_source,
-            )
-
-            if candidate:
-                stage = "Downloading media"
-
-                _status(
-                    task_id,
-                    34 + round(
-                        22 * index / total_scenes
-                    ),
-                    stage,
-                    index,
-                )
-
-                try:
-                    local_path = (
-                        await download_candidate(
-                            candidate,
-                            media_dir,
-                            scene.scene_number,
-                        )
-                    )
-
-                    previous = local_path
-
-                except Exception:
-                    local_path = (
-                        previous
-                        if previous
-                        else await _neutral_visual(
-                            media_dir
-                            / f"scene-{scene.scene_number:03d}.png",
-                            request.aspect,
-                        )
-                    )
-
-                    candidate = None
-
-            else:
-                local_path = (
-                    previous
-                    if previous
-                    else await _neutral_visual(
-                        media_dir
-                        / f"scene-{scene.scene_number:03d}.png",
-                        request.aspect,
-                    )
-                )
-
-            media_paths.append(
-                local_path
-            )
-
-            if candidate:
-                attr = candidate.to_dict()
-
-                attr.update({
-                    "scene": scene.scene_number,
-                    "search_query": scene.search_query,
-                    "local_path": str(local_path),
-                })
-
-            else:
+            if generate_images:
+                prompt = scene.image_prompt or scene.search_query
+                local_path = await generate_scene_image(prompt, request.aspect, png_path)
                 attr = {
-                    "provider": "local_fallback",
-                    "original_url": "",
-                    "title": "Neutral/reused contextual fallback",
-                    "author": "",
-                    "license": "local generated/reused",
-                    "scene": scene.scene_number,
-                    "search_query": scene.search_query,
-                    "local_path": str(local_path),
+                    "provider": "comfyui", "title": prompt,
+                    "checkpoint": settings.comfyui_checkpoint,
                 }
+            else:
+                candidate = await choose_media(scene, request.aspect, request.media_source, used_urls)
+                if candidate:
+                    stage = "Downloading media"
+                    _status(task_id, progress, stage, index)
+                    try:
+                        local_path = await download_candidate(candidate, media_dir, scene.scene_number)
+                    except Exception:
+                        candidate = None
+                    else:
+                        used_urls.add(candidate.original_url or candidate.url)
+                if candidate:
+                    attr = candidate.to_dict()
+                else:
+                    local_path = await _neutral_visual(png_path, request.aspect)
+                    attr = {"provider": "local_fallback", "title": "No relevant stock media found"}
 
-            attributions.append(
-                attr
-            )
+            media_paths.append(local_path)
+            attributions.append({
+                **attr, "scene": scene.scene_number,
+                "search_query": scene.search_query, "local_path": str(local_path),
+            })
 
         (folder / "attribution.json").write_text(
             json.dumps(
@@ -555,16 +507,6 @@ async def run_pipeline(
         if request.subtitles.enabled:
             subtitle_path = (
                 folder / "subtitles.srt"
-            )
-
-            # THIS is the sync fix:
-            # transcribe the FINAL slowed narration and use its real
-            # word timestamps instead of estimating timings from word counts.
-            language = None if settings.amd_narration else "en"
-            if request.narration_provider == "kokoro" and tts_info["voice"] in KOKORO_PORTUGUESE_VOICES:
-                language = "pt"
-            subtitle_words = await transcribe_narration_words(
-                narration, language
             )
 
             (folder / "subtitle-words.json").write_text(

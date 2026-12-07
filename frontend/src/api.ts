@@ -45,3 +45,9 @@ export async function retryTask(taskId: string): Promise<TaskStatus> {
   if (!response.ok) throw new Error(await response.text());
   return response.json();
 }
+
+export async function getVoiceStudioVoices(signal: AbortSignal): Promise<{id: string; name: string}[]> {
+  const response = await fetch('/api/narration/voicestudio/voices', { signal });
+  if (!response.ok) throw new Error('VoiceStudio saved voices could not be loaded.');
+  return response.json();
+}

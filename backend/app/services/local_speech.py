@@ -60,10 +60,36 @@ def _speech_rejection(response: httpx.Response) -> str:
     return " ".join(detail.split())[:320]
 
 
-async def synthesize_local_speech(provider: str, text: str, voice: str, output: Path) -> dict:
+def _voicestudio_headers() -> dict[str, str]:
+    if settings.voicestudio_api_key:
+        return {"Authorization": f"Bearer {settings.voicestudio_api_key}"}
+    return {}
+
+
+async def list_voicestudio_profiles() -> list[dict[str, str]]:
+    async with httpx.AsyncClient(timeout=4, trust_env=False, headers=_voicestudio_headers()) as client:
+        response = await client.get(f"{settings.voicestudio_url.rstrip('/')}/v1/audio/voices")
+        response.raise_for_status()
+    return [
+        {"id": voice["voice_id"], "name": voice["name"]}
+        for voice in response.json().get("voices", [])
+        if isinstance(voice, dict) and voice.get("type") == "profile"
+        and isinstance(voice.get("voice_id"), str) and isinstance(voice.get("name"), str)
+    ]
+
+
+async def synthesize_local_speech(
+    provider: str, text: str, voice: str, output: Path, delivery: str = "natural",
+) -> dict:
     is_kokoro = provider == "kokoro"
     label = "Kokoro" if is_kokoro else "VoiceStudio"
-    chunks = list(split_narration(text))
+    paragraph_pause = {"reflective": 0.28, "dramatic": 0.55}.get(delivery, 0.0)
+    paragraphs = PARAGRAPH_END.split(text.strip()) if paragraph_pause else [text]
+    chunks = [
+        (chunk, paragraph_pause if paragraph_index and chunk_index == 0 else 0.0)
+        for paragraph_index, paragraph in enumerate(paragraphs)
+        for chunk_index, chunk in enumerate(split_narration(paragraph))
+    ]
     if not chunks:
         raise ValueError(f"{label} requires narration text.")
 
@@ -78,9 +104,7 @@ async def synthesize_local_speech(provider: str, text: str, voice: str, output: 
     }
     if is_kokoro:
         payload["stream"] = False
-    headers = {}
-    if not is_kokoro and settings.voicestudio_api_key:
-        headers["Authorization"] = f"Bearer {settings.voicestudio_api_key}"
+    headers = {} if is_kokoro else _voicestudio_headers()
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
@@ -91,7 +115,7 @@ async def synthesize_local_speech(provider: str, text: str, voice: str, output: 
             with ExitStack() as stack:
                 joined = None
                 audio_format = None
-                for index, chunk in enumerate(chunks, start=1):
+                for index, (chunk, pause) in enumerate(chunks, start=1):
                     location = f"{label} chunk {index}/{len(chunks)}"
                     try:
                         response = await client.post(
@@ -131,6 +155,10 @@ async def synthesize_local_speech(provider: str, text: str, voice: str, output: 
                                 joined.setparams((*audio_format, 0, "NONE", "not compressed"))
                             if chunk_format != audio_format:
                                 raise ValueError("Audio format changed between chunks")
+                            if pause:
+                                channels, sample_bytes, rate = chunk_format
+                                sample = b"\x80" if sample_bytes == 1 else b"\0" * sample_bytes
+                                joined.writeframes(sample * channels * round(rate * pause))
                             joined.writeframes(frames)
                     except (wave.Error, EOFError, ValueError) as exc:
                         raise RuntimeError(

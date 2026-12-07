@@ -101,3 +101,51 @@ async def test_voicestudio_rejection_exposes_provider_message(monkeypatch, tmp_p
     assert str(error.value) == f"VoiceStudio chunk 1/1 returned HTTP {status}. {message}"
 
     assert not output.exists()
+
+
+@pytest.mark.asyncio
+async def test_reflective_narration_keeps_the_gpu_model_and_adds_pauses(monkeypatch, tmp_path):
+    frames = b"\x01\x00" * 240
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as audio:
+        audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+        audio.writeframes(frames)
+
+    sent = []
+
+    def speak(request):
+        body = json.loads(request.content)
+        assert body["model"] == "omnivoice-gguf"
+        assert body["voice"] == "brazilian-profile"
+        sent.append(body["input"])
+        return httpx.Response(200, content=buffer.getvalue())
+
+    monkeypatch.setattr(local_speech.settings, "amd_narration", True)
+    monkeypatch.setattr(
+        local_speech.httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(speak))
+    )
+    output = tmp_path / "reflective.wav"
+    await local_speech.synthesize_local_speech(
+        "voicestudio", "Ainda há luz.\n\nO sol voltou.", "brazilian-profile", output, delivery="reflective",
+    )
+
+    assert sent == ["Ainda há luz.", "O sol voltou."]
+    with wave.open(str(output), "rb") as audio:
+        assert audio.readframes(audio.getnframes()) == frames + bytes(6720 * 2) + frames
+
+
+@pytest.mark.asyncio
+async def test_voicestudio_lists_saved_profiles_by_voice_id(monkeypatch):
+    def list_voices(request):
+        assert request.url.path == "/v1/audio/voices"
+        assert request.headers["authorization"] == "Bearer local-test-key"
+        return httpx.Response(200, json={"voices": [
+            {"type": "profile", "voice_id": "my-voice", "name": "Warm Brazilian"},
+            {"type": "openai_alias", "voice_id": "alloy", "name": "Alloy"},
+        ]})
+
+    monkeypatch.setattr(local_speech.settings, "voicestudio_api_key", "local-test-key")
+    monkeypatch.setattr(
+        local_speech.httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(list_voices))
+    )
+    assert await local_speech.list_voicestudio_profiles() == [{"id": "my-voice", "name": "Warm Brazilian"}]

@@ -58,3 +58,18 @@ Set local credentials in `.env` before using it.
 ## Tests
 
 `TEST.bat` validates Python compilation/tests, frontend TypeScript/build, Docker Compose config, service health, media provider probes, FFmpeg/FFprobe, Ollama model availability, Chatterbox profiles/synthesis, and Playwright UI checks when the required local services are available.
+
+### Scene visuals and narration
+
+**Auto (stock media)** searches for subjects from each passage and rejects weak or previously used results. If no relevant result is available, that scene uses a neutral frame. With subtitles enabled, the app uses the narration's word timestamps to align scene changes.
+
+**Generate images (ComfyUI)** creates one image per scene using the scene's visual prompt. Start ComfyUI with an SDXL checkpoint and make its API reachable from Docker. Use port 8188 on the Windows host, or configure a different address in `.env`:
+
+```dotenv
+COMFYUI_URL=http://host.docker.internal:8188
+COMFYUI_CHECKPOINT=your-installed-sdxl-checkpoint.safetensors
+```
+
+Use the exact checkpoint filename listed in ComfyUI. Restart the backend so it reads the updated environment. Choose **Generate images (ComfyUI)** in the video form. The 1:1 video preset exports at 1000 × 1000.
+
+**Narration Speed** changes the pace while preserving pitch. **Reflective** and **Dramatic** add pauses at blank lines for VoiceStudio and Kokoro. For a more expressive tone or a specific accent in AMD mode, save a voice profile in VoiceStudio with a reference recorded in the intended delivery, then select it in the video form. The AMD launcher still uses OmniVoice GGUF for speech generation.

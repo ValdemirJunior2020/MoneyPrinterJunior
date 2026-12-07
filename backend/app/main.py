@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 
 from app.config import settings
 from app.schemas import CreateVideoRequest, TaskStatus
+from app.services.local_speech import list_voicestudio_profiles
 from app.services.pipeline import manager
 from app.services.task_store import init_task, read_status, task_dir
 
@@ -43,6 +44,14 @@ async def health() -> dict:
     return checks
 
 
+@app.get("/api/narration/voicestudio/voices")
+async def voicestudio_voices() -> list[dict[str, str]]:
+    try:
+        return await list_voicestudio_profiles()
+    except (httpx.HTTPError, ValueError, AttributeError):
+        raise HTTPException(502, "VoiceStudio voices could not be loaded. Check the local service and its API key.")
+
+
 @app.post("/api/uploads")
 async def upload(file: UploadFile = File(...)) -> dict:
     suffix = Path(file.filename or "upload.bin").suffix.lower()
@@ -65,6 +74,8 @@ async def create_task(request: CreateVideoRequest) -> TaskStatus:
         raise HTTPException(400, "Topic is required")
     if request.mode == "script" and not request.script:
         raise HTTPException(400, "Script is required")
+    if request.media_source == "comfyui" and not settings.comfyui_checkpoint.strip():
+        raise HTTPException(400, "Set COMFYUI_CHECKPOINT in .env before generating images.")
     task_id = uuid.uuid4().hex
     status = init_task(task_id)
     manager.start(task_id, request)
