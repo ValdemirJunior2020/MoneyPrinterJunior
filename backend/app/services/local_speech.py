@@ -48,8 +48,9 @@ async def synthesize_local_speech(provider: str, text: str, voice: str, output: 
     base_url = settings.kokoro_url if is_kokoro else settings.voicestudio_url
     endpoint = f"{base_url.rstrip('/')}/v1/audio/speech"
     voice = voice.strip() or ("af_heart" if is_kokoro else "alloy")
+    model = "kokoro" if is_kokoro else ("omnivoice-gguf" if settings.amd_narration else "tts-1")
     payload: dict[str, str | bool] = {
-        "model": "kokoro" if is_kokoro else "tts-1",
+        "model": model,
         "voice": voice,
         "response_format": "wav",
     }

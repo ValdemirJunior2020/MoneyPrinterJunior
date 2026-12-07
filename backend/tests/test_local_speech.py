@@ -19,14 +19,15 @@ def test_older_requests_keep_chatterbox():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("provider", "server", "model", "voice", "authorization"),
+    ("provider", "server", "model", "voice", "authorization", "amd_narration"),
     [
-        ("voicestudio", "voicestudio:3900", "tts-1", "alloy", "Bearer test-key"),
-        ("kokoro", "kokoro:8880", "kokoro", "af_heart", None),
+        ("voicestudio", "voicestudio:3900", "tts-1", "alloy", "Bearer test-key", False),
+        ("kokoro", "kokoro:8880", "kokoro", "af_heart", None, False),
+        ("voicestudio", "host.docker.internal:3900", "omnivoice-gguf", "alloy", "Bearer test-key", True),
     ],
 )
 async def test_long_narration_joins_chunks(
-    monkeypatch, tmp_path, provider, server, model, voice, authorization
+    monkeypatch, tmp_path, provider, server, model, voice, authorization, amd_narration
 ):
     paragraph = "Faith begins. " * 160
     script = "\n\n".join(paragraph.strip() for _ in range(3))
@@ -49,6 +50,9 @@ async def test_long_narration_joins_chunks(
         return httpx.Response(200, content=buffer.getvalue())
 
     monkeypatch.setattr(local_speech.settings, "voicestudio_api_key", "test-key")
+    monkeypatch.setattr(local_speech.settings, "amd_narration", amd_narration)
+    if amd_narration:
+        monkeypatch.setattr(local_speech.settings, "voicestudio_url", f"http://{server}")
     monkeypatch.setattr(
         local_speech.httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(speak))
     )

@@ -1,0 +1,6 @@
+services:
+  backend:
+    depends_on: !reset {}
+    environment:
+      AMD_NARRATION: "true"
+      VOICESTUDIO_URL: http://host.docker.internal:3900

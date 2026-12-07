@@ -32,11 +32,14 @@ async def health() -> dict:
             checks["ollama"] = "ok" if r.is_success else "error"
         except Exception:
             checks["ollama"] = "error"
-        try:
-            r = await client.get(f"{settings.chatterbox_url}/health")
-            checks["chatterbox"] = "ok" if r.is_success else "error"
-        except Exception:
-            checks["chatterbox"] = "error"
+        if settings.amd_narration:
+            checks["chatterbox"] = "disabled"
+        else:
+            try:
+                r = await client.get(f"{settings.chatterbox_url}/health")
+                checks["chatterbox"] = "ok" if r.is_success else "error"
+            except Exception:
+                checks["chatterbox"] = "error"
     return checks
 
 
@@ -56,6 +59,8 @@ async def upload(file: UploadFile = File(...)) -> dict:
 
 @app.post("/api/tasks", response_model=TaskStatus)
 async def create_task(request: CreateVideoRequest) -> TaskStatus:
+    if settings.amd_narration and request.narration_provider != "voicestudio":
+        raise HTTPException(400, "AMD mode requires the VoiceStudio narration engine.")
     if request.mode == "topic" and not request.topic:
         raise HTTPException(400, "Topic is required")
     if request.mode == "script" and not request.script:

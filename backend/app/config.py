@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     chatterbox_url: str = "http://chatterbox:8001"
     voicestudio_url: str = "http://voicestudio:3900"
     voicestudio_api_key: str = ""
+    amd_narration: bool = False
     kokoro_url: str = "http://kokoro:8880"
     pexels_api_key: str = ""
     piper_exe: str = ""

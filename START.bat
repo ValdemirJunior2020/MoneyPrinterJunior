@@ -33,6 +33,8 @@ if errorlevel 1 goto :failed
 call :prepare_env
 if errorlevel 1 goto :failed
 
+if /i "%~1"=="--amd" goto :start_amd
+
 echo Starting MoneyPrinterJunior and Chatterbox...
 "%DOCKER%" compose up -d --build --wait --wait-timeout 240 frontend
 if errorlevel 1 (
@@ -62,6 +64,40 @@ if defined VOICE_FAILED (
 
 echo.
 echo MoneyPrinterJunior, Kokoro, and VoiceStudio containers are running.
+timeout /t 3 /nobreak >nul
+exit /b 0
+
+:start_amd
+where voicestudio >nul 2>&1
+if errorlevel 1 (
+    set "FAILMSG=Install VoiceStudio for Windows x64 before using START-AMD.bat."
+    goto :failed
+)
+
+echo Stopping the Docker VoiceStudio service if present...
+"%DOCKER%" compose stop voicestudio
+if errorlevel 1 (
+    set "FAILMSG=Could not stop the Docker VoiceStudio service on port 3900."
+    goto :failed
+)
+
+powershell -NoProfile -Command ^
+    "$ErrorActionPreference='Stop'; $env:OMNIVOICE_GGUF_BACKEND='vulkan'; $entry=[regex]::Match([IO.File]::ReadAllText((Resolve-Path '.env').Path),'(?m)^[ \t]*VOICESTUDIO_API_KEY[ \t]*=([^\r\n]*)'); $env:OMNIVOICE_API_KEY=$entry.Groups[1].Value.Trim().Trim([char]34).Trim([char]39); Start-Process -FilePath (Get-Command voicestudio -CommandType Application).Source"
+if errorlevel 1 (
+    set "FAILMSG=Could not open native VoiceStudio. Check your Windows installation."
+    goto :failed
+)
+
+echo Starting MoneyPrinterJunior for native AMD narration...
+"%DOCKER%" compose -f docker-compose.yml -f docker-compose.amd.yml up -d --build --wait --wait-timeout 240 backend frontend
+if errorlevel 1 (
+    set "FAILMSG=Docker Compose could not start the application in AMD mode."
+    goto :failed_with_docker_logs
+)
+
+echo In VoiceStudio, install OmniVoice GGUF and verify the compute device shows Vulkan and your Radeon.
+echo In MoneyPrinterJunior, select VoiceStudio as the narration engine.
+start "" "%APP_URL%"
 timeout /t 3 /nobreak >nul
 exit /b 0
 

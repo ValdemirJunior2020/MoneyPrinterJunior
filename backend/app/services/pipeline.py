@@ -132,7 +132,7 @@ def _extract_word_timestamp_data(
 
 def _transcribe_words_sync(
     narration_path: Path,
-    language: str,
+    language: str | None,
 ) -> list[dict]:
     """
     Transcribe the FINAL narration audio and return real word timestamps.
@@ -180,7 +180,7 @@ def _transcribe_words_sync(
 
 async def transcribe_narration_words(
     narration_path: Path,
-    language: str,
+    language: str | None,
 ) -> list[dict]:
     """
     Run blocking faster-whisper inference outside the asyncio event loop.
@@ -212,6 +212,9 @@ async def run_pipeline(
     stage = "Starting"
 
     try:
+        if settings.amd_narration and request.narration_provider != "voicestudio":
+            raise ValueError("AMD mode requires the VoiceStudio narration engine. Start a new job with VoiceStudio.")
+
         request_path = folder / "request.json"
 
         request_path.write_text(
@@ -557,10 +560,9 @@ async def run_pipeline(
             # THIS is the sync fix:
             # transcribe the FINAL slowed narration and use its real
             # word timestamps instead of estimating timings from word counts.
-            language = "pt" if (
-                request.narration_provider == "kokoro"
-                and tts_info["voice"] in KOKORO_PORTUGUESE_VOICES
-            ) else "en"
+            language = None if settings.amd_narration else "en"
+            if request.narration_provider == "kokoro" and tts_info["voice"] in KOKORO_PORTUGUESE_VOICES:
+                language = "pt"
             subtitle_words = await transcribe_narration_words(
                 narration, language
             )
