@@ -39,7 +39,7 @@ def split_narration(text: str) -> Iterator[str]:
 
 
 def _speech_rejection(response: httpx.Response) -> str:
-    if response.status_code not in {400, 422}:
+    if response.status_code not in {400, 401, 403, 422}:
         return ""
     try:
         body = response.json()

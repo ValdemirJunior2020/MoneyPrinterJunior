@@ -82,15 +82,22 @@ async def test_first_chunk_failure_preserves_existing_narration(monkeypatch, tmp
 
 
 @pytest.mark.asyncio
-async def test_voicestudio_bad_request_exposes_provider_message(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("status", "body", "message"), [
+    (400, {"error": {"message": "Select a reference voice before generating."}},
+     "Select a reference voice before generating."),
+    (403, {"detail": "Licence not accepted for the selected model."},
+     "Licence not accepted for the selected model."),
+])
+async def test_voicestudio_rejection_exposes_provider_message(monkeypatch, tmp_path, status, body, message):
     transport = httpx.MockTransport(lambda request: httpx.Response(
-        400, json={"error": {"message": "Select a reference voice before generating."}},
+        status, json=body,
     ))
     monkeypatch.setattr(
         local_speech.httpx, "AsyncClient", partial(httpx.AsyncClient, transport=transport)
     )
     output = tmp_path / "narration.wav"
-    with pytest.raises(RuntimeError, match="HTTP 400. Select a reference voice before generating."):
+    with pytest.raises(RuntimeError) as error:
         await local_speech.synthesize_local_speech("voicestudio", "Bom dia.", "", output)
+    assert str(error.value) == f"VoiceStudio chunk 1/1 returned HTTP {status}. {message}"
 
     assert not output.exists()
