@@ -15,7 +15,7 @@ def image_workflow(prompt: str, aspect: str, checkpoint: str) -> dict:
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": checkpoint}},
         "2": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": prompt}},
         "3": {"class_type": "CLIPTextEncode", "inputs": {
-            "clip": ["1", 1], "text": "text, subtitles, logo, watermark, collage",
+            "clip": ["1", 1], "text": "nudity, naked body, exposed buttocks, sexual pose, lingerie, gore, text, subtitles, logo, watermark, collage",
         }},
         "4": {"class_type": "EmptyLatentImage", "inputs": {
             "width": width, "height": height, "batch_size": 1,

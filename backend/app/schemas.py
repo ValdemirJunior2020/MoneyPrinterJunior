@@ -124,3 +124,4 @@ class TaskStatus(BaseModel):
     elapsed_seconds: float = 0
     error: str | None = None
     output_url: str | None = None
+    neutral_scenes: int = Field(default=0, ge=0)

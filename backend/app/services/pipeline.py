@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+from tempfile import TemporaryDirectory
 from pathlib import Path
+
+import httpx
 
 from app.config import settings
 from app.schemas import CreateVideoRequest, TaskStatus
 from app.services.duration import align_scene_seconds, rebalance_scene_seconds
 from app.services.media.comfyui import generate_scene_image
-from app.services.media.selector import choose_media, download_candidate
+from app.services.media.review import approve_review_frame, prepare_review_frame, require_visual_model
+from app.services.media.selector import download_candidate, iter_media_candidates
 from app.services.ollama import generate_script, plan_scenes, transform_script
 from app.services.subtitles import build_srt_from_words
 from app.services.task_store import task_dir, write_status, record_failure
@@ -223,6 +227,10 @@ async def run_pipeline(
             encoding="utf-8",
         )
 
+        stage = "Checking visual review"
+        _status(task_id, 1, stage)
+        await require_visual_model()
+
         stage = "Understanding topic"
         _status(task_id, 3, stage)
 
@@ -362,6 +370,7 @@ async def run_pipeline(
         media_paths: list[Path] = []
         used_urls: set[str] = set()
         total_scenes = len(scene_plan.scenes)
+        neutral_scenes = 0
 
         for index, scene in enumerate(scene_plan.scenes, start=1):
             progress = 34 + round(22 * (index - 1) / total_scenes)
@@ -369,29 +378,56 @@ async def run_pipeline(
             _status(task_id, progress, stage, index)
             png_path = media_dir / f"scene-{scene.scene_number:03d}.png"
 
-            if generate_images:
-                prompt = scene.image_prompt or scene.search_query
-                local_path = await generate_scene_image(prompt, request.aspect, png_path)
-                attr = {
-                    "provider": "comfyui", "title": prompt,
-                    "checkpoint": settings.comfyui_checkpoint,
-                }
-            else:
-                candidate = await choose_media(scene, request.aspect, request.media_source, used_urls)
-                if candidate:
-                    stage = "Downloading media"
-                    _status(task_id, progress, stage, index)
-                    try:
-                        local_path = await download_candidate(candidate, media_dir, scene.scene_number)
-                    except Exception:
-                        candidate = None
-                    else:
-                        used_urls.add(candidate.original_url or candidate.url)
-                if candidate:
-                    attr = candidate.to_dict()
+            attr = None
+            with TemporaryDirectory(dir=media_dir) as directory:
+                work = Path(directory)
+                frame = work / "frame.png"
+                if generate_images:
+                    prompt = scene.image_prompt or scene.search_query
+                    for _ in range(2):
+                        stage = "Generating images"
+                        _status(task_id, progress, stage, index)
+                        generated = await generate_scene_image(prompt, request.aspect, work / "generated.png")
+                        await prepare_review_frame(generated, frame, request.aspect, is_video=False)
+                        stage = "Reviewing visuals"
+                        _status(task_id, progress, stage, index)
+                        if await approve_review_frame(frame, scene):
+                            attr = {
+                                "provider": "comfyui", "title": prompt,
+                                "checkpoint": settings.comfyui_checkpoint,
+                            }
+                            break
                 else:
+                    attempts = 0
+                    async for candidate in iter_media_candidates(
+                        scene, request.aspect, request.media_source, used_urls,
+                    ):
+                        if attempts >= 6:
+                            break
+                        attempts += 1
+                        stage = "Downloading media"
+                        _status(task_id, progress, stage, index)
+                        try:
+                            source = await download_candidate(candidate, work, scene.scene_number)
+                            await prepare_review_frame(
+                                source, frame, request.aspect, is_video=candidate.media_type == "video",
+                            )
+                        except (OSError, httpx.HTTPError, RuntimeError, ValueError):
+                            continue
+                        stage = "Reviewing visuals"
+                        _status(task_id, progress, stage, index)
+                        if await approve_review_frame(frame, scene):
+                            attr = candidate.to_dict()
+                            attr["rendered_media_type"] = "still"
+                            used_urls.add(candidate.original_url or candidate.url)
+                            break
+
+                if attr:
+                    local_path = frame.replace(png_path)
+                else:
+                    neutral_scenes += 1
                     local_path = await _neutral_visual(png_path, request.aspect)
-                    attr = {"provider": "local_fallback", "title": "No relevant stock media found"}
+                    attr = {"provider": "local_fallback", "title": "No visual passed scene review"}
 
             media_paths.append(local_path)
             attributions.append({
@@ -577,6 +613,7 @@ async def run_pipeline(
                 progress=100,
                 stage="Complete",
                 output_url=f"/api/tasks/{task_id}/video",
+                neutral_scenes=neutral_scenes,
             )
         )
 

@@ -7,6 +7,7 @@ export type TaskStatus = {
   elapsed_seconds: number;
   error?: string | null;
   output_url?: string | null;
+  neutral_scenes?: number;
 };
 
 export async function uploadAudio(file: File): Promise<string> {

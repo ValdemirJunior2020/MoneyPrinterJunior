@@ -61,7 +61,9 @@ Set local credentials in `.env` before using it.
 
 ### Scene visuals and narration
 
-**Auto (stock media)** searches for subjects from each passage and rejects weak or previously used results. If no relevant result is available, that scene uses a neutral frame. With subtitles enabled, the app uses the narration's word timestamps to align scene changes.
+**Auto (stock media)** searches for subjects from each passage. The app uses the local Ollama vision model to check that the actual frame suits both the narration and an all-ages audience. When a provider returns footage, the video uses the reviewed still frame from that footage. If nothing passes review, the scene uses a neutral frame. With subtitles enabled, the app uses the narration's word timestamps to align scene changes.
+
+The Windows launcher downloads `qwen3-vl:2b-instruct` (1.9 GB) on the first run that needs it. When starting outside the launcher, install the model with `ollama pull qwen3-vl:2b-instruct`. Generated ComfyUI images pass through the same review.
 
 **Generate images (ComfyUI)** creates one image per scene using the scene's visual prompt. Start ComfyUI with an SDXL checkpoint and make its API reachable from Docker. Use port 8188 on the Windows host, or configure a different address in `.env`:
 

@@ -6,6 +6,13 @@ BANNED_DEFAULT = {
 }
 
 
+ADULT_METADATA = re.compile(
+    r"\b(?:nudity|nud[ei]s?|naked|buttocks|bare[ -]bottom|lingerie|erotic\w*|"
+    r"sexually explicit|nsfw|porn\w*|nudez|nádegas|bunda|erótic[oa]s?|pelad[oa]s?)\b",
+    re.IGNORECASE,
+)
+
+
 NON_SCENE_VISUALS = {"waveform", "spectrogram", "book cover", "title page"}
 
 
@@ -31,6 +38,8 @@ def relevance_score(query: str, title: str, description: str, source: str, subje
 
     q = tokens(query)
     combined = " ".join([title, description, subject]).lower()
+    if ADULT_METADATA.search(combined.replace("_", " ")):
+        return 0.0
     matches = q & tokens(combined)
     if not matches:
         return 0.0

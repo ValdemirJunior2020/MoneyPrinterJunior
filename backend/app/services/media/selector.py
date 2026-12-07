@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -322,13 +323,13 @@ def _filtered_ranked_candidates(
     )
 
 
-async def choose_media(
+async def iter_media_candidates(
     scene: Scene,
     aspect: str,
     requested: str,
     used_urls: set[str] | None = None,
-) -> MediaCandidate | None:
-    excluded = used_urls or set()
+) -> AsyncIterator[MediaCandidate]:
+    excluded = set(used_urls or ())
     for query in dict.fromkeys((scene.search_query, scene.alternate_query)):
         query = sanitize_search_query(query)
         for provider in provider_order(scene, requested):
@@ -343,10 +344,11 @@ async def choose_media(
                 and (candidate.original_url or candidate.url) not in excluded
             ]
             ranked = _filtered_ranked_candidates(eligible, scene)
-            if ranked:
-                return ranked[0]
-
-    return None
+            for candidate in ranked[:2]:
+                key = candidate.original_url or candidate.url
+                if key not in excluded:
+                    excluded.add(key)
+                    yield candidate
 
 
 async def download_candidate(
@@ -387,7 +389,7 @@ async def download_candidate(
     }
 
     async with httpx.AsyncClient(
-        timeout=None,
+        timeout=httpx.Timeout(30, connect=8),
         follow_redirects=True,
         headers=headers,
     ) as client:
@@ -397,10 +399,14 @@ async def download_candidate(
         ) as response:
             response.raise_for_status()
 
+            downloaded = 0
             with output.open("wb") as file:
                 async for chunk in response.aiter_bytes(
                     1024 * 1024
                 ):
+                    downloaded += len(chunk)
+                    if downloaded > 80 * 1024 * 1024:
+                        raise ValueError("The media candidate exceeds 80 MiB.")
                     file.write(chunk)
 
     return output

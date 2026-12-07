@@ -5,9 +5,9 @@ const DURATION_OPTIONS = Array.from({ length: 10 }, (_, i) => i + 1);
 const NARRATION_STYLES = ['Calm', 'Documentary', 'Warm', 'Inspirational', 'Emotional', 'Dramatic', 'Sermon'] as const;
 const SCRIPT_ACTIONS = ['Preserve', 'Rewrite', 'Expand', 'Shorten', 'Improve'] as const;
 const STAGES = [
-  'Understanding topic', 'Writing script', 'Planning scenes', 'Generating narration',
+  'Checking visual review', 'Understanding topic', 'Writing script', 'Planning scenes', 'Generating narration',
   'Aligning scenes to narration', 'Searching media', 'Generating images',
-  'Downloading media', 'Preparing visuals', 'Generating subtitles', 'Rendering', 'Finalizing', 'Complete',
+  'Downloading media', 'Reviewing visuals', 'Preparing visuals', 'Generating subtitles', 'Rendering', 'Finalizing', 'Complete',
 ];
 
 const SUBTITLE_PRESETS = [
@@ -670,6 +670,9 @@ function App() {
 
               {task.state === 'complete' && task.output_url && (
                 <div className="result-box">
+                  {(task.neutral_scenes ?? 0) > 0 && (
+                    <p>Scenes shown with a neutral background because no visual passed review: {task.neutral_scenes}</p>
+                  )}
                   <video controls src={task.output_url} />
                   <a href={task.output_url} download>Download MP4</a>
                 </div>

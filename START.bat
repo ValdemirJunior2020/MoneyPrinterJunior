@@ -219,6 +219,16 @@ if errorlevel 1 (
     )
 )
 echo qwen3:8b is ready.
+"%OLLAMA%" list | findstr /i /c:"qwen3-vl:2b-instruct " >nul
+if errorlevel 1 (
+    echo Downloading the Ollama visual review model. This is a one-time 1.9 GB download...
+    "%OLLAMA%" pull qwen3-vl:2b-instruct
+    if errorlevel 1 (
+        set "FAILMSG=Could not pull qwen3-vl:2b-instruct. Update Ollama and retry."
+        exit /b 1
+    )
+)
+echo qwen3-vl:2b-instruct is ready.
 exit /b 0
 
 :ensure_docker
