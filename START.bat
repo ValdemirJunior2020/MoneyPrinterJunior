@@ -1,15 +1,17 @@
 @echo off
 setlocal EnableExtensions
 cd /d "%~dp0"
-title Ollama Video Studio - Start
+if errorlevel 1 exit /b 1
+title MoneyPrinterJunior - Start
+set "APP_URL=http://127.0.0.1:5186"
 
 if not exist logs mkdir logs >nul 2>&1
 set "LOG=%CD%\logs\start.log"
->"%LOG%" echo Ollama Video Studio start log - %date% %time%
+>"%LOG%" echo MoneyPrinterJunior start log - %date% %time%
 
 cls
 echo ============================================================
-echo              OLLAMA VIDEO STUDIO - START
+echo              MONEYPRINTERJUNIOR - START
 echo ============================================================
 echo.
 echo If startup fails, this window will stay open.
@@ -28,40 +30,66 @@ if errorlevel 1 goto :failed
 call :ensure_docker
 if errorlevel 1 goto :failed
 
-if not exist ".env" (
-    if not exist ".env.example" (
-        set "FAILMSG=.env and .env.example are both missing. Run INSTALL.bat from the full project folder."
-        goto :failed
-    )
-    copy /y ".env.example" ".env" >nul
-    echo Created .env from .env.example.
-)
+call :prepare_env
+if errorlevel 1 goto :failed
 
-echo Starting application containers...
-"%DOCKER%" compose up -d >>"%LOG%" 2>&1
+echo Starting MoneyPrinterJunior and Chatterbox...
+"%DOCKER%" compose up -d --build --wait --wait-timeout 240 frontend
 if errorlevel 1 (
     set "FAILMSG=Docker Compose could not start the application."
     goto :failed_with_docker_logs
 )
 
-echo Waiting for the web application...
-for /l %%i in (1,1,120) do (
-    powershell -NoProfile -Command "try { $health=Invoke-RestMethod 'http://localhost:5186/api/health' -TimeoutSec 5; if($health.backend -eq 'ok' -and $health.chatterbox){exit 0}else{exit 1} } catch { exit 1 }" >nul 2>&1 && goto :app_ready
-    timeout /t 2 /nobreak >nul
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $health=Invoke-RestMethod '%APP_URL%/api/health' -TimeoutSec 10; if ($health.backend -ne 'ok' -or $health.ollama -ne 'ok' -or $health.chatterbox -ne 'ok') { $health | ConvertTo-Json -Compress; exit 1 }"
+if errorlevel 1 (
+    set "FAILMSG=The app could not reach its backend, Ollama, or Chatterbox. Check the status above."
+    goto :failed_with_docker_logs
 )
 
-set "FAILMSG=The containers started, but the web app never became healthy at http://localhost:5186."
-goto :failed_with_docker_logs
+echo Opening MoneyPrinterJunior at %APP_URL%
+start "" "%APP_URL%"
+echo.
 
-:app_ready
+set "VOICE_FAILED="
+call :start_voice kokoro Kokoro
+call :start_voice voicestudio VoiceStudio
+if defined VOICE_FAILED (
+    echo.
+    echo MoneyPrinterJunior is open. See the voice-service error above.
+    pause
+    exit /b 1
+)
+
 echo.
-echo ============================================================
-echo Ollama Video Studio is running.
-echo Opening http://localhost:5186
-echo ============================================================
-echo.
-start "" "http://localhost:5186"
+echo MoneyPrinterJunior, Kokoro, and VoiceStudio containers are running.
 timeout /t 3 /nobreak >nul
+exit /b 0
+
+:prepare_env
+if not exist ".env" (
+    copy /y ".env.example" ".env" >nul
+    if errorlevel 1 (
+        set "FAILMSG=Could not create .env from .env.example."
+        exit /b 1
+    )
+)
+powershell -NoProfile -Command ^
+    "$ErrorActionPreference='Stop'; $path=(Resolve-Path -LiteralPath '.env').Path; $text=[IO.File]::ReadAllText($path); $entry=[regex]::Match($text,'(?m)^[ \t]*VOICESTUDIO_API_KEY[ \t]*=([^\r\n]*)'); $value=$entry.Groups[1].Value.Trim().Trim([char]34).Trim([char]39); if ($value -and -not $value.StartsWith('#')) { exit 0 }; $line='VOICESTUDIO_API_KEY='+[guid]::NewGuid().ToString('N'); if ($entry.Success) { $text=$text.Remove($entry.Index,$entry.Length).Insert($entry.Index,$line) } else { $text=$text.TrimEnd()+[Environment]::NewLine+$line+[Environment]::NewLine }; [IO.File]::WriteAllText($path,$text)"
+if errorlevel 1 (
+    set "FAILMSG=Could not prepare the VoiceStudio key in .env."
+    exit /b 1
+)
+exit /b 0
+
+:start_voice
+echo Starting %~2...
+"%DOCKER%" compose up -d --wait --wait-timeout 120 %~1
+if errorlevel 1 (
+    echo WARNING: %~2 could not start. Chatterbox remains available.
+    >>"%LOG%" echo %~2 could not start.
+    "%DOCKER%" compose logs --tail 30 %~1 >>"%LOG%" 2>&1
+    set "VOICE_FAILED=1"
+)
 exit /b 0
 
 :find_docker
